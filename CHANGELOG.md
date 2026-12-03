@@ -7,6 +7,10 @@
     to update the actual links at the bottom of the file.
 -->
 
+### Unreleased
+
+* Add success message to `nudl download` and `nudl verify` ([Issue #78])
+
 ### Version 1.3.0
 
 * Switch from clap to winnow-args for command line argument parsing ([PR #74])
@@ -152,6 +156,7 @@
 [Issue #45]: https://github.com/chenxiaolong/nudl/issues/45
 [Issue #50]: https://github.com/chenxiaolong/nudl/issues/50
 [Issue #68]: https://github.com/chenxiaolong/nudl/issues/68
+[Issue #78]: https://github.com/chenxiaolong/nudl/issues/78
 [PR #1]: https://github.com/chenxiaolong/nudl/pull/1
 [PR #2]: https://github.com/chenxiaolong/nudl/pull/2
 [PR #3]: https://github.com/chenxiaolong/nudl/pull/3
