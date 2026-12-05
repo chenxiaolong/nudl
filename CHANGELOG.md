@@ -10,6 +10,7 @@
 ### Unreleased
 
 * Add success message to `nudl download` and `nudl verify` ([Issue #78])
+* Update dependencies ([PR #79])
 
 ### Version 1.3.0
 
@@ -202,3 +203,4 @@
 [PR #74]: https://github.com/chenxiaolong/nudl/pull/74
 [PR #75]: https://github.com/chenxiaolong/nudl/pull/75
 [PR #76]: https://github.com/chenxiaolong/nudl/pull/76
+[PR #79]: https://github.com/chenxiaolong/nudl/pull/79
