@@ -10,7 +10,7 @@ use std::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use bytes::Bytes;
 use futures_core::Stream;
-use jiff::{Zoned, civil::DateTime};
+use jiff::{ZonedDateTime, civil::DateTime};
 use reqwest::{Client, ClientBuilder, RequestBuilder, StatusCode, header};
 use serde::{
     Serialize,
@@ -112,7 +112,7 @@ struct Authorization(DateTime);
 impl Authorization {
     /// Construct a new instance based on the current local time.
     fn new() -> Self {
-        let timestamp = Zoned::now();
+        let timestamp = ZonedDateTime::now();
         Self::with_timestamp(timestamp.datetime())
     }
 

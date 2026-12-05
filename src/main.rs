@@ -19,7 +19,7 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, bail};
 use cap_std::{ambient_authority, fs::Dir};
 use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
 
@@ -443,10 +443,6 @@ async fn main() -> Result<()> {
         .init();
 
     debug!("Arguments: {cli:#?}");
-
-    rustls::crypto::ring::default_provider()
-        .install_default()
-        .map_err(|_| anyhow!("Failed to set up ring as rustls crypto provider"))?;
 
     match &cli.command {
         Command::Completion(c) => completion_main(c),
