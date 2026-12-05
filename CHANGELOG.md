@@ -11,6 +11,7 @@
 
 * Add success message to `nudl download` and `nudl verify` ([Issue #78])
 * Update dependencies ([PR #79])
+* Remove cap-std dependency ([PR #80])
 
 ### Version 1.3.0
 
@@ -204,3 +205,4 @@
 [PR #75]: https://github.com/chenxiaolong/nudl/pull/75
 [PR #76]: https://github.com/chenxiaolong/nudl/pull/76
 [PR #79]: https://github.com/chenxiaolong/nudl/pull/79
+[PR #80]: https://github.com/chenxiaolong/nudl/pull/80
