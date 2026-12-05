@@ -4,13 +4,14 @@
 use std::{
     collections::VecDeque,
     io::{self, Read, Seek, SeekFrom},
-    sync::{Arc, atomic::AtomicBool},
+    path::{Path, PathBuf},
+    sync::atomic::AtomicBool,
 };
 
-use cap_std::fs::Dir;
 use crc32fast::Hasher;
 use thiserror::Error;
 use tokio::{
+    fs,
     sync::mpsc::{self, error::SendError},
     task::{self, JoinError, JoinSet},
 };
@@ -18,6 +19,7 @@ use tracing::{debug, error};
 
 use crate::{
     cancel::{CancelOnDrop, check_cancel},
+    path::{PathExt, PathSafetyError},
     progress::{THROTTLE_DELAY, ThrottledProgress},
     version::{self, VersionEntry, VersionInfo},
 };
@@ -49,6 +51,8 @@ pub enum Error {
     #[error("Verification failed")]
     Failed,
     #[error(transparent)]
+    UnsafePath(PathSafetyError),
+    #[error(transparent)]
     Progress(SendError<ProgressMessage>),
     #[error(transparent)]
     Cancelled(io::Error),
@@ -64,17 +68,17 @@ pub enum ProgressMessage {
 }
 
 pub struct Verifier {
-    directory: Arc<Dir>,
+    directory: PathBuf,
     concurrency: usize,
     progress_tx: mpsc::Sender<ProgressMessage>,
 }
 
 impl Verifier {
-    pub fn new(directory: Dir, concurrency: usize) -> (Self, mpsc::Receiver<ProgressMessage>) {
+    pub fn new(directory: PathBuf, concurrency: usize) -> (Self, mpsc::Receiver<ProgressMessage>) {
         let (progress_tx, progress_rx) = mpsc::channel(2 * concurrency);
 
         let result = Self {
-            directory: Arc::new(directory),
+            directory,
             concurrency,
             progress_tx,
         };
@@ -82,11 +86,14 @@ impl Verifier {
         (result, progress_rx)
     }
 
-    fn read_version_file(directory: &Dir) -> Result<VersionInfo> {
+    async fn read_version_file(&self) -> Result<VersionInfo> {
         let mut ver_file = None;
 
-        for entry in directory.entries().map_err(Error::ListDir)? {
-            let entry = entry.map_err(Error::ListDir)?;
+        let mut entries = fs::read_dir(&self.directory)
+            .await
+            .map_err(Error::ListDir)?;
+
+        while let Some(entry) = entries.next_entry().await.map_err(Error::ListDir)? {
             let Ok(name) = entry.file_name().into_string() else {
                 continue;
             };
@@ -96,8 +103,8 @@ impl Verifier {
                     return Err(Error::InvalidVerFileCount);
                 }
 
-                let contents = directory
-                    .read_to_string(&name)
+                let contents = fs::read_to_string(entry.path())
+                    .await
                     .map_err(|e| Error::ReadFile(name.clone(), e))?;
 
                 ver_file = Some((name, contents));
@@ -112,25 +119,27 @@ impl Verifier {
     }
 
     fn verify_entry(
-        directory: &Dir,
+        directory: &Path,
         entry: &VersionEntry,
         progress_tx: mpsc::Sender<ProgressMessage>,
         cancel_signal: &AtomicBool,
     ) -> Result<()> {
-        let path = entry.path();
+        let rel_path = entry.path();
+        let path = directory
+            .join_safe(rel_path.as_ref())
+            .map_err(Error::UnsafePath)?;
 
-        let mut file = directory
-            .open(path.as_ref())
-            .map_err(|e| Error::OpenFile(path.clone().into_owned(), e))?;
+        let mut file = std::fs::File::open(path)
+            .map_err(|e| Error::OpenFile(rel_path.clone().into_owned(), e))?;
 
         let size = file
             .seek(SeekFrom::End(0))
             .and_then(|s| file.rewind().map(|()| s))
-            .map_err(|e| Error::ReadFile(path.clone().into_owned(), e))?;
+            .map_err(|e| Error::ReadFile(rel_path.clone().into_owned(), e))?;
 
         if size != entry.size {
             return Err(Error::InvalidSize {
-                path: path.into_owned(),
+                path: rel_path.into_owned(),
                 actual: size,
                 expected: entry.size,
             });
@@ -147,7 +156,7 @@ impl Verifier {
 
             let n = file
                 .read(&mut buf)
-                .map_err(|e| Error::ReadFile(path.clone().into_owned(), e))?;
+                .map_err(|e| Error::ReadFile(rel_path.clone().into_owned(), e))?;
             if n == 0 {
                 break;
             }
@@ -164,7 +173,7 @@ impl Verifier {
         let digest = hasher.finalize();
         if digest != entry.crc32 {
             return Err(Error::InvalidCrc32 {
-                path: path.into_owned(),
+                path: rel_path.into_owned(),
                 actual: digest,
                 expected: entry.crc32,
             });
@@ -175,7 +184,7 @@ impl Verifier {
 
     async fn verify_entry_task(
         task_id: usize,
-        directory: Arc<Dir>,
+        directory: PathBuf,
         entry: VersionEntry,
         progress_tx: mpsc::Sender<ProgressMessage>,
     ) -> (usize, Result<()>) {
@@ -193,15 +202,7 @@ impl Verifier {
     }
 
     pub async fn verify(&self) -> Result<()> {
-        // Read version info file. This is not cancellable because it's a
-        // single read operation.
-        let info = task::spawn_blocking({
-            let directory = self.directory.clone();
-            move || Self::read_version_file(&directory)
-        })
-        .await
-        .map_err(Error::Panic)
-        .flatten()?;
+        let info = self.read_version_file().await?;
 
         let mut entries = VecDeque::from(info.entries);
         let total_size = entries.iter().map(|e| e.size).sum();

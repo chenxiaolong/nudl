@@ -8,6 +8,7 @@ mod constants;
 mod crypto;
 mod download;
 mod model;
+mod path;
 mod progress;
 mod verify;
 mod version;
@@ -20,10 +21,9 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
-use cap_std::{ambient_authority, fs::Dir};
 use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
 
-use tokio::signal::ctrl_c;
+use tokio::{fs, signal::ctrl_c};
 use tracing::debug;
 use unicode_width::UnicodeWidthStr;
 use winnow_args::Args;
@@ -292,11 +292,9 @@ async fn download_subcommand(cli: &DownloadCli, bars: MultiProgress) -> Result<(
         println!("    Size: {} bytes", file.size);
     }
 
-    let authority = ambient_authority();
-    Dir::create_ambient_dir_all(&cli.output, authority)
+    fs::create_dir_all(&cli.output)
+        .await
         .with_context(|| format!("Failed to create directory: {:?}", cli.output))?;
-    let directory = Dir::open_ambient_dir(&cli.output, authority)
-        .with_context(|| format!("Failed to open directory: {:?}", cli.output))?;
 
     // The progress will be misreported if files are modified by external
     // processes. Solving this requires sending HEAD requests for each split and
@@ -316,7 +314,7 @@ async fn download_subcommand(cli: &DownloadCli, bars: MultiProgress) -> Result<(
     p_pp.set_style(progress_style());
 
     let (downloader, mut p_rx) = Downloader::new(
-        directory,
+        cli.output.clone(),
         client,
         car.clone(),
         firmware,
@@ -371,10 +369,6 @@ async fn download_subcommand(cli: &DownloadCli, bars: MultiProgress) -> Result<(
 }
 
 async fn verify_subcommand(cli: &VerifyCli, bars: MultiProgress) -> Result<()> {
-    let authority = ambient_authority();
-    let directory = Dir::open_ambient_dir(&cli.directory, authority)
-        .with_context(|| format!("Failed to open directory: {:?}", cli.directory))?;
-
     let mut osc94 = Osc94Printer::new();
     osc94.update(Osc94::Indeterminate);
 
@@ -382,7 +376,7 @@ async fn verify_subcommand(cli: &VerifyCli, bars: MultiProgress) -> Result<()> {
     p_verify.set_prefix("Verify");
     p_verify.set_style(progress_style());
 
-    let (verifier, mut p_rx) = Verifier::new(directory, cli.concurrency.0.into());
+    let (verifier, mut p_rx) = Verifier::new(cli.directory.clone(), cli.concurrency.0.into());
     let handle = verifier.verify();
     tokio::pin!(handle);
 
