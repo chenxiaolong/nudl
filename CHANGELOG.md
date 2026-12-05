@@ -7,7 +7,7 @@
     to update the actual links at the bottom of the file.
 -->
 
-### Unreleased
+### Version 1.4.0
 
 * Add success message to `nudl download` and `nudl verify` ([Issue #78])
 * Update dependencies ([PR #79])
