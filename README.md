@@ -40,6 +40,7 @@ nudl download -b <brand> -m <model> -v <firmware version>
 
 To download firmware for a specific region, pass in `-r <region>`. The default region is determined server-side, likely via GeoIP. The list of known regions are:
 
+* `AU` - Australia
 * `BR` - Brazil
 * `CA` - Canada
 * `EU` - Europe
